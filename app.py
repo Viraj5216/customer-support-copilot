@@ -1,3 +1,7 @@
+# ============================================================
+# 1. APPLICATION SETUP
+# Imports, environment configuration, logging and Streamlit UI.
+# ============================================================
 import logging
 import time
 import uuid
@@ -56,8 +60,12 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
-
-
+# ============================================================
+# 2. HELPER FUNCTIONS
+# Reusable functions for graph initialization and UI operations.
+# ============================================================
+# Build and cache the LangGraph workflow.
+# Also initialize the retriever service to warm up retrieval resources.
 @st.cache_resource
 def get_graph():
     graph = build_graph()
@@ -67,7 +75,7 @@ def get_graph():
         logger.warning("Retriever warmup failed (%s)", type(exc).__name__)
     return graph
 
-
+# Reset conversation history, workflow records and order context.
 def reset_conversation():
     st.session_state.conversation_history = []
     st.session_state.workflow_runs = []
@@ -75,7 +83,8 @@ def reset_conversation():
     clear_order_context(st.session_state)
     st.rerun()
 
-
+# Display execution diagnostics for a workflow run:
+# latency, LLM calls, tokens, node execution, errors and RAG evidence.
 def render_run_details(run):
     result = run.get("result", {})
     events = result.get("execution", [])
@@ -225,7 +234,8 @@ def render_run_details(run):
                 if item.get("text"):
                     st.write(item["text"])
 
-
+# Display order clarification options and validate the customer's selection.
+# A valid selection is saved so the workflow can resume.
 def render_order_choices(run, run_index):
     result = run.get("result", {})
     pending = st.session_state.get("pending_order_clarification_context")
@@ -249,7 +259,10 @@ def render_order_choices(run, run_index):
                     "selected_order_id": validated["order_id"],
                 }
                 st.rerun()
-
+# ============================================================
+# 3. APPLICATION INITIALIZATION AND AUTHENTICATION
+# Load settings, validate API configuration and initialize session.
+# ============================================================
 
 settings = get_settings()
 if settings.gemini_api_key is None:
@@ -260,7 +273,10 @@ initialize_chat_state(st.session_state)
 for saved_message in st.session_state.conversation_history:
     if isinstance(saved_message.get("content"), str):
         saved_message["content"] = redact_user_secrets(saved_message["content"])
-
+# ============================================================
+# 4. SIDEBAR AND USER AUTHENTICATION
+# Handle login, logout and conversation management.
+# ============================================================
 with st.sidebar:
     st.markdown("### 💬 Support chat")
     current_user = get_current_user_from_session(st.session_state)
@@ -296,15 +312,18 @@ with st.sidebar:
         on_click=reset_conversation,
     )
 
-# The authentication check above can expire an idle session and call logout(),
-# which clears these keys. Recreate an empty anonymous chat before rendering.
+
 initialize_chat_state(st.session_state)
+# ============================================================
+# 5. DISPLAY EXISTING CONVERSATION
+# Restore previous messages and their associated workflow details.
+# ============================================================
 
 st.title("Customer Support")
 st.caption("Ask about an order, a return, or a product issue.")
 
-# Render the persistent transcript, with each turn's diagnostics kept tucked
-# beneath its assistant response.
+
+
 legacy_run_index = 0
 for message in st.session_state.conversation_history:
     role = message.get("role", "assistant")
@@ -319,6 +338,11 @@ for message in st.session_state.conversation_history:
             render_run_details(saved_run)
             render_order_choices(saved_run, run_index)
         legacy_run_index += 1
+
+# ============================================================
+# 6. RECEIVE USER INPUT AND HANDLE CLARIFICATION
+# Detect new questions or resume a pending order clarification.
+# ============================================================
 
 question = st.chat_input("Message Customer Support…")
 
@@ -362,6 +386,11 @@ if active_question and active_question.strip():
             else f"Selected an order for: {user_message}"
         )
 
+# ============================================================
+# 7. PREPARE LANGGRAPH INPUT
+# Build the state dictionary required by the AI workflow.
+# ============================================================
+
     graph = get_graph()
     state = {
         "user_message": user_message,
@@ -383,6 +412,11 @@ if active_question and active_question.strip():
             }
         )
         st.session_state.pop("pending_order_clarification_context", None)
+
+ # ============================================================
+# 8. EXECUTE LANGGRAPH WORKFLOW
+# Initialize execution tracking, observability and response streaming.
+# ============================================================
     started = time.perf_counter()
     result = None
     streamed_response = ""
@@ -427,6 +461,11 @@ if active_question and active_question.strip():
                     if isinstance(chunk, dict):
                         result = chunk
 
+            # ============================================================
+            # 9. PROCESS AND SAVE WORKFLOW RESULT
+            # Extract the final response and persist conversation and execution data.
+            # ============================================================
+
             elapsed = time.perf_counter() - started
             if result is None:
                 raise RuntimeError("Workflow returned no result")
@@ -468,6 +507,11 @@ if active_question and active_question.strip():
                 }
             render_run_details(run)
             render_order_choices(run, run_index)
+
+        # ============================================================
+        # 10. ERROR HANDLING AND CLEANUP
+        # Handle failures safely and flush observability traces.
+        # ============================================================
 
         except Exception as exc:
             elapsed = time.perf_counter() - started
