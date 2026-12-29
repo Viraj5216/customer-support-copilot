@@ -25,6 +25,11 @@ LOGICAL_OPERATORS = {"AND", "OR", "NOT"}
 class InvalidOrderFilter(ValueError):
     """Invalid or unsupported order filter."""
 
+# ============================================================
+# 1. NORMALIZATION
+# ============================================================
+# Standardizes customer input and order IDs before comparison.
+
 
 def _text(value: Any) -> str:
     return " ".join(str(value).casefold().split()) if value is not None else ""
@@ -89,8 +94,13 @@ def _date(value: Any) -> date | None:
         ).date()
     except (TypeError, ValueError):
         return None
+# ============================================================
+# 2. SCHEMA AND FILTER VALIDATION
+# ============================================================
+# Retrieves field metadata, identifies data types, normalizes
+# filter values, and validates conditions before order matching.
 
-
+# Retrieve and validate the schema configuration for a filter field.
 def _metadata(field: str, schema: dict | None) -> dict:
     if not isinstance(field, str) or not field.strip():
         raise InvalidOrderFilter("A schema field is required.")
@@ -108,7 +118,7 @@ def _metadata(field: str, schema: dict | None) -> dict:
         **config,
     }
 
-
+# Map database field types into supported resolver categories.
 def _kind(config: dict) -> str:
     """Resolve a schema type to a supported execution category."""
 
@@ -130,7 +140,7 @@ def _kind(config: dict) -> str:
 
     raise InvalidOrderFilter(f"Unsupported field type: {kind}")
 
-
+# Normalize values according to their field's data type.
 def _normalise(value: Any, config: dict) -> Any:
     kind = _kind(config)
 
@@ -185,7 +195,7 @@ def _normalise(value: Any, config: dict) -> Any:
 
     return _text(aliases.get(normalized, normalized))
 
-
+# Convert different filter representations into a consistent format.
 def _conditions(specification: Any) -> list[dict]:
     if isinstance(specification, dict):
         if "operator" in specification:
@@ -212,7 +222,8 @@ def _conditions(specification: Any) -> list[dict]:
 
     return [{"operator": "eq", "value": specification}]
 
-
+# Validate the filter operator and its compatibility with the field type.
+# Normalize filter values and prepare them for the matching engine.
 def _prepare_condition(
     specification: dict,
     config: dict,
@@ -295,7 +306,10 @@ def _prepare_condition(
         )
 
     return operator, values
-
+# ============================================================
+# 3. ORDER MATCHING
+# ============================================================
+# Compares order field values against validated filter conditions.
 
 def _equal(actual: Any, expected: Any, config: dict) -> bool:
     mode = config.get("match", "exact")
@@ -311,7 +325,8 @@ def _equal(actual: Any, expected: Any, config: dict) -> bool:
 
     return actual == expected
 
-
+# Apply a prepared filter condition to an actual order field value.
+# Return True when the order satisfies the condition, otherwise False.
 def _match(
     actual: Any,
     prepared: tuple[str, list],
@@ -369,7 +384,7 @@ def _match(
 
     return False
 
-
+# Compile one field condition using its schema and validated filter values.
 def _compile_leaf(
     field: Any,
     specification: dict,
@@ -380,7 +395,7 @@ def _compile_leaf(
 
     return ("leaf", field, config, prepared)
 
-
+# Recursively compile individual conditions and logical groups.
 def _compile_expression(
     expression: Any,
     field_types: dict | None,
@@ -424,7 +439,7 @@ def _compile_expression(
 
     return _compile_leaf(field, expression, field_types)
 
-
+# Convert the legacy filter format into an AND group.
 def _compile_legacy_filters(
     filters: dict,
     field_types: dict | None,
@@ -440,8 +455,11 @@ def _compile_legacy_filters(
             )
 
     return ("group", "AND", children)
-
-
+# ============================================================
+# 4. FILTER EVALUATION
+# ============================================================
+# Evaluates compiled filter conditions against actual order records.
+# Evaluate compiled leaf conditions and logical groups against one order.
 def _evaluate(expression: tuple, order: dict) -> bool:
     kind = expression[0]
 
@@ -462,7 +480,8 @@ def _evaluate(expression: tuple, order: dict) -> bool:
 
     return False
 
-
+# Compile filter criteria, add date and implicit conditions,
+# and return only the orders that satisfy the complete expression.
 def _apply_filters(
     orders: list[dict],
     reference: dict,
@@ -532,7 +551,12 @@ def _apply_filters(
         if isinstance(order, dict) and _evaluate(expression, order)
     ]
 
+# ============================================================
+# 5. SORTING AND POSITIONING
+# ============================================================
+# Sort matching orders and select a requested result position.
 
+# Normalize values before sorting and reject missing sort values.
 def _sort_value(value: Any, config: dict) -> Any:
     """Normalize a database value for sorting."""
 
@@ -543,7 +567,7 @@ def _sort_value(value: Any, config: dict) -> Any:
 
     return _normalise(value, config)
 
-
+# Validate sorting instructions and sort orders using the requested field.
 def _sort_orders(
     orders: list[dict],
     reference: dict,
@@ -612,7 +636,7 @@ def _sort_orders(
         + [item[1] for item in missing]
     )
 
-
+# Select one order using its zero-based position in the result list.
 def _apply_position(
     orders: list[dict],
     position_index: int | None,
@@ -632,7 +656,11 @@ def _apply_position(
 
     return [orders[position_index]]
 
-
+# ============================================================
+# 6. CLARIFICATION AND RESULT CONSTRUCTION
+# ============================================================
+# Build standardized results and options when an order needs clarification.
+# Select a valid field that can help distinguish clarification options.
 def _clarification_field(
     reference: dict,
     field_types: dict | None,
@@ -658,7 +686,7 @@ def _clarification_field(
 
     return None
 
-
+# Build a customer-facing option for an individual order.
 def _option(
     order: dict,
     index: int,
@@ -680,7 +708,7 @@ def _option(
         "label": label,
     }
 
-
+# Return resolver results using a consistent response structure.
 def _result(
     status: str,
     orders: list[dict] | None = None,
@@ -698,7 +726,7 @@ def _result(
         "recent_orders": extra.get("recent_orders", []),
     }
 
-
+# Return a CLARIFY result with up to four selectable order options.
 def _clarify(
     orders: list[dict],
     display_field: str | None = None,
@@ -711,7 +739,9 @@ def _clarify(
         ],
     )
 
-
+# Main entry point for resolving customer order references.
+# Validates order requests, handles IDs and clarification selections,
+# applies filters and sorting, and returns the appropriate result.
 def resolve_order_reference(
     reference: dict,
     orders: list[dict],
