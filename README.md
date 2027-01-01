@@ -19,6 +19,39 @@ It can combine both sources—for example, identify a customer's purchase, then 
 
 The application provides **information and guidance**. It does not execute refunds, cancellations, address changes, account deletion, or other sensitive actions.
 
+## What customers can ask
+
+### Find and understand orders
+
+Customers can ask for an order by its identifier, product, variant, status, or date; refer to an order from earlier in the conversation; or ask to list all their orders. They can also request records matching several conditions, sort results, select a relative position such as “latest” or “third oldest,” or ask to see specific available fields.
+
+The resolver supports schema-approved text, numeric, date, and boolean fields. Its filter operators include equality and inequality, membership, text containment, numeric comparisons and ranges, date comparisons and ranges, null checks, and nested `AND`, `OR`, and `NOT` expressions. The server validates requested fields and operators against the live database schema before querying.
+
+Examples:
+
+- “Where is order 7002?”
+- “Show my delivered coffee makers from September.”
+- “Which of my orders is the most expensive?”
+- “Show my orders where quantity is greater than one, sorted by price from low to high.”
+- “I meant the silver one.”
+
+### Ask company-policy and product-support questions
+
+Policy questions use retrieved knowledge-base passages rather than relying only on model memory. Retrieval is section-aware in its metadata, and the app exposes retrieved source sections in the UI so a user can inspect the evidence behind a response.
+
+Examples:
+
+- “What is the return process?”
+- “How does the warranty work?”
+- “How should I troubleshoot a damaged item?”
+- “Can I return the coffee maker I ordered?”
+
+The last example can require both the customer's order and the relevant policy.
+
+### Get a safe clarification when needed
+
+Similar products, incomplete dates, typos, or multiple matching purchases can be ambiguous. The workflow can ask a follow-up and show up to four order choices. A selected choice is checked again against the signed-in customer's own orders before it becomes the active order context.
+
 ## Screenshots
 
 These captures show example conversations using the local demo data, plus an optional Langfuse trace for a request.
@@ -120,39 +153,6 @@ sequenceDiagram
 3. The order resolver turns a natural-language request into structured, schema-checked filters, sorting, requested fields, and/or a clarification request. The application—not the model—executes the query.
 4. When needed, policy retrieval searches locally indexed policy sections. The response can then cite the retrieved section in the app's expandable **Sources** panel.
 5. The response streams into the chat. Run details can show workflow steps, status, latency, model attempts, fallback use, and token counts.
-
-## What customers can ask
-
-### Find and understand orders
-
-Customers can ask for an order by its identifier, product, variant, status, or date; refer to an order from earlier in the conversation; or ask to list all their orders. They can also request records matching several conditions, sort results, select a relative position such as “latest” or “third oldest,” or ask to see specific available fields.
-
-The resolver supports schema-approved text, numeric, date, and boolean fields. Its filter operators include equality and inequality, membership, text containment, numeric comparisons and ranges, date comparisons and ranges, null checks, and nested `AND`, `OR`, and `NOT` expressions. The server validates requested fields and operators against the live database schema before querying.
-
-Examples:
-
-- “Where is order 7002?”
-- “Show my delivered coffee makers from September.”
-- “Which of my orders is the most expensive?”
-- “Show my orders where quantity is greater than one, sorted by price from low to high.”
-- “I meant the silver one.”
-
-### Ask company-policy and product-support questions
-
-Policy questions use retrieved knowledge-base passages rather than relying only on model memory. Retrieval is section-aware in its metadata, and the app exposes retrieved source sections in the UI so a user can inspect the evidence behind a response.
-
-Examples:
-
-- “What is the return process?”
-- “How does the warranty work?”
-- “How should I troubleshoot a damaged item?”
-- “Can I return the coffee maker I ordered?”
-
-The last example can require both the customer's order and the relevant policy.
-
-### Get a safe clarification when needed
-
-Similar products, incomplete dates, typos, or multiple matching purchases can be ambiguous. The workflow can ask a follow-up and show up to four order choices. A selected choice is checked again against the signed-in customer's own orders before it becomes the active order context.
 
 ## Design and safety boundaries
 
